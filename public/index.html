@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Mix Health</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background:#020617; color:#e5e7eb; padding:24px; }
+    .card { max-width:640px; margin:0 auto; background:#020617; border:1px solid #334155;
+            border-radius:12px; padding:18px 20px; box-shadow:0 15px 40px rgba(15,23,42,0.8); }
+    h1 { font-size:20px; margin:0 0 8px; color:#e5e7eb; letter-spacing:0.15em; text-transform:uppercase; }
+    p { margin:0 0 12px; color:#9ca3af; font-size:13px; }
+    input[type=file] { margin:12px 0; }
+    button { background:#f59e0b; color:#020617; border:none; padding:8px 14px;
+             border-radius:999px; font-size:13px; font-weight:600; cursor:pointer; }
+    button:disabled { opacity:0.5; cursor:default; }
+    pre { white-space:pre-wrap; word-wrap:break-word; font-size:12px; background:#020617; border-radius:8px;
+          padding:10px; border:1px solid #1f2937; margin-top:12px; max-height:260px; overflow:auto; }
+    .score { font-size:28px; font-weight:700; color:#22c55e; margin-top:12px; }
+    .row { display:flex; gap:16px; flex-wrap:wrap; margin-top:12px; }
+    .chip { padding:4px 8px; border-radius:999px; font-size:11px; border:1px solid #4b5563; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Mix Health</h1>
+    <p>Drop a track to analyze loudness, spectrum, stereo and transients locally.</p>
+    <input type="file" id="file" accept="audio/*" />
+    <button id="analyze">Analyze</button>
+    <div id="status" style="margin-top:8px;font-size:12px;color:#f97316;"></div>
+    <div id="score" class="score"></div>
+    <div id="chips" class="row"></div>
+    <pre id="output"></pre>
+  </div>
+
+  <script>
+    const fileInput = document.getElementById("file");
+    const button = document.getElementById("analyze");
+    const status = document.getElementById("status");
+    const output = document.getElementById("output");
+    const scoreEl = document.getElementById("score");
+    const chipsEl = document.getElementById("chips");
+
+    button.onclick = async () => {
+      const file = fileInput.files[0];
+      if (!file) {
+        status.textContent = "Choose an audio file first.";
+        return;
+      }
+      button.disabled = true;
+      status.textContent = "Analyzing…";
+      output.textContent = "";
+      scoreEl.textContent = "";
+      chipsEl.innerHTML = "";
+
+      const form = new FormData();
+      form.append("file", file);
+
+      try {
+        const res = await fetch("/analyze", {
+          method: "POST",
+          body: form,
+          headers: { Accept: "application/json" },
+        });
+        if (!res.ok) {
+          status.textContent = "Server error: " + res.status;
+          button.disabled = false;
+          return;
+        }
+        const data = await res.json();
+        status.textContent = "Done.";
+        output.textContent = JSON.stringify(data, null, 2);
+
+        if (typeof data.finalScore === "number") {
+          scoreEl.textContent = `Mix Health: ${data.finalScore}/100`;
+        }
+
+        const chips = [];
+        if (data.loudness) {
+          chips.push(`RMS ${data.loudness.rms.toFixed(1)} dB`);
+          chips.push(`Peak ${data.loudness.peak.toFixed(1)} dB`);
+          chips.push(`Crest ${data.loudness.crest.toFixed(1)} dB`);
+        }
+        if (data.stereo) {
+          chips.push(`Width ${data.stereo.widthIndex.toFixed(2)}`);
+          chips.push(`Correlation ${data.stereo.correlation.toFixed(2)}`);
+        }
+        if (data.transient) {
+          chips.push(`Transient density ${data.transient.peakDensity.toFixed(2)}`);
+        }
+
+        chipsEl.innerHTML = "";
+        for (const c of chips) {
+          const span = document.createElement("div");
+          span.className = "chip";
+          span.textContent = c;
+          chipsEl.appendChild(span);
+        }
+      } catch (e) {
+        status.textContent = "Request failed: " + e;
+      } finally {
+        button.disabled = false;
+      }
+    };
+  </script>
+</body>
+</html>
